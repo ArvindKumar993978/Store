@@ -1,23 +1,42 @@
 import { initializeApp } from "firebase/app";
-import { getFirestore } from "firebase/firestore";
+import {
+  getFirestore,
+  initializeFirestore,
+  persistentLocalCache,
+  persistentMultipleTabManager
+} from "firebase/firestore";
 import { getAuth } from "firebase/auth";
 
-// Your Firebase configuration from Firebase Console
+// Firebase configuration (supports environment variable overrides for multi-environment scaling)
 const firebaseConfig = {
-  apiKey: "AIzaSyCwg-1AdZVAN-DBtHLgkUYTU7cMhNbYojE",
-  authDomain: "store-for-all-c42fa.firebaseapp.com",
-  projectId: "store-for-all-c42fa",
-  storageBucket: "store-for-all-c42fa.firebasestorage.app",
-  messagingSenderId: "632956842036",
-  appId: "1:632956842036:web:f96adb4be074a7468c9a61",
-  measurementId: "G-S2PPY745WX"
+  apiKey: process.env.REACT_APP_FIREBASE_API_KEY || "AIzaSyCwg-1AdZVAN-DBtHLgkUYTU7cMhNbYojE",
+  authDomain: process.env.REACT_APP_FIREBASE_AUTH_DOMAIN || "store-for-all-c42fa.firebaseapp.com",
+  projectId: process.env.REACT_APP_FIREBASE_PROJECT_ID || "store-for-all-c42fa",
+  storageBucket: process.env.REACT_APP_FIREBASE_STORAGE_BUCKET || "store-for-all-c42fa.firebasestorage.app",
+  messagingSenderId: process.env.REACT_APP_FIREBASE_MESSAGING_SENDER_ID || "632956842036",
+  appId: process.env.REACT_APP_FIREBASE_APP_ID || "1:632956842036:web:f96adb4be074a7468c9a61",
+  measurementId: process.env.REACT_APP_FIREBASE_MEASUREMENT_ID || "G-S2PPY745WX"
 };
 
 // Initialize Firebase App
 const app = initializeApp(firebaseConfig);
 
-// Initialize Cloud Firestore with offline persistence
-const db = getFirestore(app);
+// Initialize Cloud Firestore with multi-tab IndexedDB offline persistence when supported
+let db;
+try {
+  if (typeof window !== "undefined" && typeof indexedDB !== "undefined") {
+    db = initializeFirestore(app, {
+      localCache: persistentLocalCache({
+        tabManager: persistentMultipleTabManager()
+      })
+    });
+  } else {
+    db = getFirestore(app);
+  }
+} catch (err) {
+  // Fallback if Firestore was already initialized (e.g. HMR) or persistence unavailable
+  db = getFirestore(app);
+}
 
 // Initialize Firebase Authentication
 const auth = getAuth(app);

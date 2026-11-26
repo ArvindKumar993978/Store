@@ -33,16 +33,25 @@ import ViewOffersPage from "./customer/ViewOffersPage.jsx";
 import Employee from "./staff/employedashboard/Employe.jsx";
 import EmployeeHandler from "./staff/employehandler/EmployeHandler.jsx";
 import SmsNotificationBanner from "./component/SmsNotificationBanner.jsx";
+import NetworkStatusBar from "./component/NetworkStatusBar.jsx";
+import ErrorBoundary from "./component/ErrorBoundary.jsx";
+import NotFoundPage from "./component/NotFoundPage.jsx";
+import PrivacyPolicyPage from "./legal/PrivacyPolicyPage.jsx";
+import TermsPage from "./legal/TermsPage.jsx";
 import { NotificationProvider } from "./context/NotificationContext.jsx";
+import { NetworkProvider } from "./context/NetworkContext.jsx";
 
 function App() {
   return (
-    <AuthProvider>
-      <NotificationProvider>
-        <StoreProvider>
-          <CartProvider>
-            <SmsNotificationBanner />
-            <Routes>
+    <ErrorBoundary>
+      <NetworkProvider>
+        <AuthProvider>
+          <NotificationProvider>
+            <StoreProvider>
+              <CartProvider>
+                <NetworkStatusBar />
+                <SmsNotificationBanner />
+                <Routes>
             {/* Public Portal & Auth Routes */}
             <Route path="/" element={<Entrance />} />
             <Route path="/login" element={<LoginPage />} />
@@ -80,11 +89,21 @@ function App() {
             <Route path="/help" element={<CustomerSupportPage />} />
             <Route path="/shopnow" element={<ShopNowPage />} />
             <Route path="/offers" element={<ViewOffersPage />} />
+
+            {/* Legal & Compliance Pages */}
+            <Route path="/privacy-policy" element={<PrivacyPolicyPage />} />
+            <Route path="/terms" element={<TermsPage />} />
+            <Route path="/terms-and-conditions" element={<TermsPage />} />
+
+            {/* 404 Fallback */}
+            <Route path="*" element={<NotFoundPage />} />
           </Routes>
-        </CartProvider>
-      </StoreProvider>
-    </NotificationProvider>
-  </AuthProvider>
+              </CartProvider>
+            </StoreProvider>
+          </NotificationProvider>
+        </AuthProvider>
+      </NetworkProvider>
+    </ErrorBoundary>
   );
 }
 

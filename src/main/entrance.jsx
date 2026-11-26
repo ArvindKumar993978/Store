@@ -338,12 +338,12 @@ const Entrance = () => {
           <div className="flex items-center gap-2">
             <span className="text-sm font-semibold text-[#006194]">Efficient Ledger</span>
             <span className="text-[#3f4850] text-sm">|</span>
-            <span className="text-[#3f4850] text-sm">© 2024 Krishna Store. All rights reserved.</span>
+            <span className="text-[#3f4850] text-sm">© 2026 Krishna Store. All rights reserved.</span>
           </div>
           <nav className="flex gap-4">
-            <button onClick={() => navigate("/help")} className="text-[#3f4850] text-sm hover:underline">Privacy Policy</button>
-            <button onClick={() => navigate("/help")} className="text-[#3f4850] text-sm hover:underline">Terms of Service</button>
-            <button onClick={() => navigate("/help")} className="text-[#3f4850] text-sm hover:underline font-semibold text-[#006194]">Support</button>
+            <button onClick={() => navigate("/privacy-policy")} className="text-[#3f4850] text-sm hover:text-[#006194] hover:underline cursor-pointer">Privacy Policy</button>
+            <button onClick={() => navigate("/terms")} className="text-[#3f4850] text-sm hover:text-[#006194] hover:underline cursor-pointer">Terms of Service</button>
+            <button onClick={() => navigate("/help")} className="text-sm hover:underline font-semibold text-[#006194] cursor-pointer">Support</button>
           </nav>
         </div>
       </footer>

@@ -6,7 +6,11 @@ import {
   updateDoc,
   deleteDoc,
   getDocs,
+  getDocFromServer,
   onSnapshot,
+  onSnapshotsInSync,
+  enableNetwork,
+  disableNetwork,
   writeBatch
 } from "firebase/firestore";
 import {
@@ -15,6 +19,7 @@ import {
   signOut,
   onAuthStateChanged
 } from "firebase/auth";
+import { enqueueSyncOperation, getSyncQueue, saveSyncQueue } from "./networkService";
 
 /*
   Firebase Cloud Service for Krishna General Store
@@ -231,119 +236,233 @@ export function subscribeToStaff(callback) {
   }
 }
 
-// Database Write Operations (Safe with local fallback)
-export async function saveProductToDb(product) {
-  try {
-    await setDoc(doc(db, "products", product.id.toString()), product);
-  } catch (err) {
-    console.warn("Cloud save product failed, kept locally:", err);
+// Shared write helper: sanitizes payload and queues failed/offline mutations for automatic retry
+async function executeWriteWithQueue({ op, collectionName, docId, payload = null, merge = true }) {
+  const cleanPayload = payload ? sanitizeForFirestore(payload) : null;
+  const idStr = String(docId);
+
+  if (typeof navigator !== "undefined" && navigator.onLine === false) {
+    enqueueSyncOperation({ op, collectionName, docId: idStr, payload: cleanPayload, merge });
+    return false;
   }
+
+  try {
+    const ref = doc(db, collectionName, idStr);
+    if (op === "delete") {
+      await deleteDoc(ref);
+    } else if (op === "update") {
+      await updateDoc(ref, cleanPayload);
+    } else {
+      await setDoc(ref, cleanPayload, { merge });
+    }
+    return true;
+  } catch (err) {
+    console.warn(`Cloud ${op} on ${collectionName}/${idStr} queued for retry:`, err);
+    enqueueSyncOperation({ op, collectionName, docId: idStr, payload: cleanPayload, merge });
+    return false;
+  }
+}
+
+// Database Write Operations (Sanitized & Offline-Queue Protected)
+export async function saveProductToDb(product) {
+  return executeWriteWithQueue({
+    op: "set",
+    collectionName: "products",
+    docId: product.id,
+    payload: product
+  });
 }
 
 export async function updateProductInDb(id, fields) {
-  try {
-    await updateDoc(doc(db, "products", id.toString()), fields);
-  } catch (err) {
-    console.warn("Cloud update product failed, updated locally:", err);
-  }
+  return executeWriteWithQueue({
+    op: "update",
+    collectionName: "products",
+    docId: id,
+    payload: fields
+  });
 }
 
 export async function deleteProductFromDb(id) {
-  try {
-    await deleteDoc(doc(db, "products", id.toString()));
-  } catch (err) {
-    console.warn("Cloud delete product failed:", err);
-  }
+  return executeWriteWithQueue({
+    op: "delete",
+    collectionName: "products",
+    docId: id
+  });
 }
 
 export async function saveSaleToDb(sale, updatedProducts = []) {
+  const cleanSale = sanitizeForFirestore(sale);
+  if (typeof navigator !== "undefined" && navigator.onLine === false) {
+    enqueueSyncOperation({ op: "set", collectionName: "sales", docId: sale.id, payload: cleanSale });
+    updatedProducts.forEach((p) => {
+      enqueueSyncOperation({ op: "set", collectionName: "products", docId: p.id, payload: sanitizeForFirestore(p) });
+    });
+    return false;
+  }
+
   try {
     const batch = writeBatch(db);
-    batch.set(doc(db, "sales", sale.id.toString()), sale);
-    
+    batch.set(doc(db, "sales", sale.id.toString()), cleanSale);
+
     // Batch update depleted stocks in products
     updatedProducts.forEach((p) => {
-      batch.set(doc(db, "products", p.id.toString()), p, { merge: true });
+      batch.set(doc(db, "products", p.id.toString()), sanitizeForFirestore(p), { merge: true });
     });
 
     await batch.commit();
+    return true;
   } catch (err) {
-    console.warn("Cloud save sale failed, recorded locally:", err);
+    console.warn("Cloud save sale failed, queued for retry:", err);
+    enqueueSyncOperation({ op: "set", collectionName: "sales", docId: sale.id, payload: cleanSale });
+    updatedProducts.forEach((p) => {
+      enqueueSyncOperation({ op: "set", collectionName: "products", docId: p.id, payload: sanitizeForFirestore(p) });
+    });
+    return false;
   }
 }
 
 export async function saveOrderToDb(order) {
-  try {
-    const cleanOrder = sanitizeForFirestore(order);
-    await setDoc(doc(db, "orders", order.id.toString()), cleanOrder, { merge: true });
-    console.log("Order saved to Cloud Firestore successfully:", order.id);
-    return true;
-  } catch (err) {
-    console.warn("Cloud save order failed, saved locally:", err);
-    return false;
-  }
+  return executeWriteWithQueue({
+    op: "set",
+    collectionName: "orders",
+    docId: order.id,
+    payload: order
+  });
 }
 
 export async function updateOrderStatusInDb(orderId, newStatus) {
-  try {
-    await updateDoc(doc(db, "orders", orderId.toString()), { 
+  return executeWriteWithQueue({
+    op: "update",
+    collectionName: "orders",
+    docId: orderId,
+    payload: {
       status: newStatus,
       updatedAt: new Date().toISOString()
-    });
-    console.log(`Order ${orderId} status updated to ${newStatus} in Cloud Firestore`);
+    }
+  });
+}
+
+export async function saveCustomerToDb(customer) {
+  return executeWriteWithQueue({
+    op: "set",
+    collectionName: "customers",
+    docId: customer.id,
+    payload: customer
+  });
+}
+
+export async function saveKhataEntryToDb(entry) {
+  return executeWriteWithQueue({
+    op: "set",
+    collectionName: "khataLedger",
+    docId: entry.id,
+    payload: entry
+  });
+}
+
+export async function saveSettingsToDb(settings) {
+  return executeWriteWithQueue({
+    op: "set",
+    collectionName: "metadata",
+    docId: "settings",
+    payload: settings
+  });
+}
+
+export async function saveStaffToDb(staffMember) {
+  const id = staffMember.id ? staffMember.id.toString() : Date.now().toString();
+  return executeWriteWithQueue({
+    op: "set",
+    collectionName: "staff",
+    docId: id,
+    payload: { ...staffMember, id: staffMember.id || id }
+  });
+}
+
+export async function updateStaffInDb(id, fields) {
+  return executeWriteWithQueue({
+    op: "update",
+    collectionName: "staff",
+    docId: id,
+    payload: fields
+  });
+}
+
+export async function deleteStaffFromDb(id) {
+  return executeWriteWithQueue({
+    op: "delete",
+    collectionName: "staff",
+    docId: id
+  });
+}
+
+// Flush queued offline mutations when connection recovers
+export async function flushOfflineQueue() {
+  const queue = getSyncQueue();
+  if (queue.length === 0) return { flushed: 0, remaining: 0 };
+  if (typeof navigator !== "undefined" && navigator.onLine === false) {
+    return { flushed: 0, remaining: queue.length };
+  }
+
+  let flushed = 0;
+  const remaining = [];
+
+  for (const item of queue) {
+    try {
+      const ref = doc(db, item.collectionName, item.docId);
+      if (item.op === "delete") {
+        await deleteDoc(ref);
+      } else if (item.op === "update") {
+        await updateDoc(ref, item.payload || {});
+      } else {
+        await setDoc(ref, item.payload || {}, { merge: item.merge !== false });
+      }
+      flushed += 1;
+    } catch (err) {
+      remaining.push({ ...item, attempts: (item.attempts || 0) + 1 });
+    }
+  }
+
+  saveSyncQueue(remaining);
+  return { flushed, remaining: remaining.length };
+}
+
+// Measure real round-trip latency to Cloud Firestore server
+export async function pingFirestoreLatency() {
+  if (typeof navigator !== "undefined" && navigator.onLine === false) {
+    return { reachable: false, latencyMs: null, source: "offline" };
+  }
+  const start = typeof performance !== "undefined" ? performance.now() : Date.now();
+  try {
+    await getDocFromServer(doc(db, "metadata", "settings"));
+    const end = typeof performance !== "undefined" ? performance.now() : Date.now();
+    return { reachable: true, latencyMs: Math.max(1, Math.round(end - start)), source: "server" };
+  } catch (err) {
+    return { reachable: false, latencyMs: null, source: err?.code || "unreachable" };
+  }
+}
+
+export async function setFirestoreNetworkEnabled(enabled) {
+  try {
+    if (enabled) {
+      await enableNetwork(db);
+    } else {
+      await disableNetwork(db);
+    }
     return true;
   } catch (err) {
-    console.warn("Cloud update order status failed:", err);
+    console.warn("Firestore network toggle failed:", err);
     return false;
   }
 }
 
-export async function saveCustomerToDb(customer) {
+export function subscribeToFirestoreSync(callback) {
   try {
-    await setDoc(doc(db, "customers", customer.id.toString()), customer);
-  } catch (err) {
-    console.warn("Cloud save customer failed:", err);
-  }
-}
-
-export async function saveKhataEntryToDb(entry) {
-  try {
-    await setDoc(doc(db, "khataLedger", entry.id.toString()), entry);
-  } catch (err) {
-    console.warn("Cloud save khata entry failed:", err);
-  }
-}
-
-export async function saveSettingsToDb(settings) {
-  try {
-    await setDoc(doc(db, "metadata", "settings"), settings);
-  } catch (err) {
-    console.warn("Cloud save settings failed:", err);
-  }
-}
-
-export async function saveStaffToDb(staffMember) {
-  try {
-    const id = staffMember.id ? staffMember.id.toString() : Date.now().toString();
-    await setDoc(doc(db, "staff", id), staffMember, { merge: true });
-  } catch (err) {
-    console.warn("Cloud save staff failed:", err);
-  }
-}
-
-export async function updateStaffInDb(id, fields) {
-  try {
-    await updateDoc(doc(db, "staff", id.toString()), fields);
-  } catch (err) {
-    console.warn("Cloud update staff failed:", err);
-  }
-}
-
-export async function deleteStaffFromDb(id) {
-  try {
-    await deleteDoc(doc(db, "staff", id.toString()));
-  } catch (err) {
-    console.warn("Cloud delete staff failed:", err);
+    return onSnapshotsInSync(db, () => {
+      if (callback) callback(new Date().toISOString());
+    });
+  } catch (e) {
+    return () => {};
   }
 }
 
