@@ -138,9 +138,49 @@ export async function seedFirestoreIfEmpty(seedData) {
         await orderBatch.commit();
         console.log("Firestore seeded with customer orders.");
       }
+
+      // Seed newly added cloud collections if empty (purchases, attendance, leaves, promotions)
+      const extraCollections = [
+        { name: "purchases", items: seedData.purchases, idKey: "id" },
+        { name: "attendance", items: seedData.attendance, idKey: "id" },
+        { name: "leaves", items: seedData.leaves, idKey: "id" },
+        { name: "promotions", items: seedData.promotions, idKey: "code" }
+      ];
+      for (const col of extraCollections) {
+        if (col.items && col.items.length > 0) {
+          const snap = await getDocs(collection(db, col.name));
+          if (snap.empty) {
+            const colBatch = writeBatch(db);
+            col.items.forEach((item) => {
+              const docId = String(item[col.idKey] || item.id || Date.now());
+              colBatch.set(doc(db, col.name, docId), sanitizeForFirestore(item));
+            });
+            await colBatch.commit();
+            console.log(`Firestore seeded ${col.name}.`);
+          }
+        }
+      }
     }
   } catch (err) {
     console.warn("Firestore seed check encountered an issue (using local state fallback):", err);
+  }
+}
+
+// Generic Real-Time Collection Subscription Helper
+function subscribeToCollection(collectionName, callback) {
+  try {
+    return onSnapshot(
+      collection(db, collectionName),
+      (snapshot) => {
+        if (!snapshot.empty) {
+          const items = snapshot.docs.map((d) => d.data());
+          callback(items);
+        }
+      },
+      (err) => console.warn(`${collectionName} sync warning:`, err)
+    );
+  } catch (e) {
+    return () => {};
   }
 }
 
@@ -224,16 +264,27 @@ export function subscribeToSettings(callback) {
 }
 
 export function subscribeToStaff(callback) {
-  try {
-    return onSnapshot(collection(db, "staff"), (snapshot) => {
-      if (!snapshot.empty) {
-        const items = snapshot.docs.map((d) => d.data());
-        callback(items);
-      }
-    }, (err) => console.warn("Staff sync warning:", err));
-  } catch (e) {
-    return () => {};
-  }
+  return subscribeToCollection("staff", callback);
+}
+
+export function subscribeToPurchases(callback) {
+  return subscribeToCollection("purchases", callback);
+}
+
+export function subscribeToAttendance(callback) {
+  return subscribeToCollection("attendance", callback);
+}
+
+export function subscribeToLeaves(callback) {
+  return subscribeToCollection("leaves", callback);
+}
+
+export function subscribeToPromotions(callback) {
+  return subscribeToCollection("promotions", callback);
+}
+
+export function subscribeToNotifications(callback) {
+  return subscribeToCollection("notifications", callback);
 }
 
 // Shared write helper: sanitizes payload and queues failed/offline mutations for automatic retry
@@ -393,6 +444,92 @@ export async function deleteStaffFromDb(id) {
     op: "delete",
     collectionName: "staff",
     docId: id
+  });
+}
+
+// Purchase Orders, Staff Attendance, Leaves, Promotions & Notifications Cloud Writes
+export async function savePurchaseOrderToDb(po, updatedProducts = []) {
+  const cleanPO = sanitizeForFirestore(po);
+  if (typeof navigator !== "undefined" && navigator.onLine === false) {
+    enqueueSyncOperation({ op: "set", collectionName: "purchases", docId: po.id, payload: cleanPO });
+    updatedProducts.forEach((p) => {
+      enqueueSyncOperation({ op: "set", collectionName: "products", docId: p.id, payload: sanitizeForFirestore(p) });
+    });
+    return false;
+  }
+
+  try {
+    const batch = writeBatch(db);
+    batch.set(doc(db, "purchases", po.id.toString()), cleanPO, { merge: true });
+    updatedProducts.forEach((p) => {
+      batch.set(doc(db, "products", p.id.toString()), sanitizeForFirestore(p), { merge: true });
+    });
+    await batch.commit();
+    return true;
+  } catch (err) {
+    console.warn("Cloud save purchase order failed, queued for retry:", err);
+    enqueueSyncOperation({ op: "set", collectionName: "purchases", docId: po.id, payload: cleanPO });
+    updatedProducts.forEach((p) => {
+      enqueueSyncOperation({ op: "set", collectionName: "products", docId: p.id, payload: sanitizeForFirestore(p) });
+    });
+    return false;
+  }
+}
+
+export async function saveAttendanceToDb(record) {
+  const id = record.id ? record.id.toString() : `ATT-${Date.now()}`;
+  return executeWriteWithQueue({
+    op: "set",
+    collectionName: "attendance",
+    docId: id,
+    payload: { ...record, id }
+  });
+}
+
+export async function saveLeaveRequestToDb(leaveReq) {
+  const id = leaveReq.id ? leaveReq.id.toString() : `LV-${Date.now()}`;
+  return executeWriteWithQueue({
+    op: "set",
+    collectionName: "leaves",
+    docId: id,
+    payload: { ...leaveReq, id }
+  });
+}
+
+export async function updateLeaveStatusInDb(id, status) {
+  return executeWriteWithQueue({
+    op: "update",
+    collectionName: "leaves",
+    docId: id,
+    payload: { status, updatedAt: new Date().toISOString() }
+  });
+}
+
+export async function savePromotionToDb(promo) {
+  const docId = String(promo.code || promo.id || Date.now()).toUpperCase();
+  return executeWriteWithQueue({
+    op: "set",
+    collectionName: "promotions",
+    docId,
+    payload: { ...promo, code: docId }
+  });
+}
+
+export async function saveNotificationToDb(notif) {
+  return executeWriteWithQueue({
+    op: "set",
+    collectionName: "notifications",
+    docId: notif.id,
+    payload: notif
+  });
+}
+
+export async function updateNotificationInDb(id, fields) {
+  return executeWriteWithQueue({
+    op: "update",
+    collectionName: "notifications",
+    docId: id,
+    payload: fields
   });
 }
 

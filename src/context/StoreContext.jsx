@@ -19,7 +19,16 @@ import {
   subscribeToStaff,
   saveStaffToDb,
   updateStaffInDb,
-  deleteStaffFromDb
+  deleteStaffFromDb,
+  subscribeToPurchases,
+  subscribeToAttendance,
+  subscribeToLeaves,
+  subscribeToPromotions,
+  savePurchaseOrderToDb,
+  saveAttendanceToDb,
+  saveLeaveRequestToDb,
+  updateLeaveStatusInDb,
+  savePromotionToDb
 } from "../services/firebaseService";
 
 /*
@@ -358,6 +367,18 @@ const INITIAL_STAFF_LIST = [
   { id: 4, name: "Sanya Malhotra", email: "sanya.m@krishnastore.in", role: "Cashier", status: "Active", lastLogin: "Today, 08:30 AM" }
 ];
 
+const INITIAL_ATTENDANCE = [
+  { id: "EMP-001", initials: "RK", name: "Rajesh Kumar", dept: "Management", clockIn: "08:55 AM", clockOut: "06:00 PM", lateIn: false, hours: "9h 05m", status: "PRESENT" },
+  { id: "EMP-002", initials: "PI", name: "Priya Iyer", dept: "POS Counter", clockIn: "09:15 AM", clockOut: "06:15 PM", lateIn: true, hours: "9h 00m", status: "LATE" },
+  { id: "EMP-003", initials: "AS", name: "Amit Singh", dept: "Inventory", clockIn: "--:--", clockOut: "--:--", lateIn: false, hours: "0h 0m", status: "ON LEAVE", dimmed: true }
+];
+
+const INITIAL_LEAVES = [
+  { id: "LV-101", type: "Earned Leave", dot: "bg-[#006194]", dates: "Oct 12 - Oct 15", days: 4, status: "Approved", statusClass: "bg-[#86f2e4] text-[#006f66]", reason: "Family event" },
+  { id: "LV-102", type: "Sick Leave", dot: "bg-[#ba1a1a]", dates: "Nov 02 - Nov 03", days: 2, status: "Pending", statusClass: "bg-[#d7dff9] text-[#5a6278]", reason: "Seasonal fever" },
+  { id: "LV-103", type: "Casual Leave", dot: "bg-[#bfc7d2]", dates: "Sep 05 - Sep 05", days: 1, status: "Rejected", statusClass: "bg-[#ffdad6] text-[#93000a]", reason: "Personal errand" }
+];
+
 const INITIAL_ORDERS = [
   {
     id: "ORD-9412",
@@ -420,6 +441,9 @@ export function StoreProvider({ children }) {
           settings: { ...DEFAULT_SETTINGS, ...(parsed.settings || {}) },
           staff: parsed.staff && parsed.staff.length > 0 ? parsed.staff : INITIAL_STAFF_LIST,
           khataLedger: parsed.khataLedger && parsed.khataLedger.length > 0 ? parsed.khataLedger : INITIAL_KHATA_LEDGER,
+          attendance: parsed.attendance && parsed.attendance.length > 0 ? parsed.attendance : INITIAL_ATTENDANCE,
+          leaves: parsed.leaves && parsed.leaves.length > 0 ? parsed.leaves : INITIAL_LEAVES,
+          promotions: parsed.promotions && Object.keys(parsed.promotions).length > 0 ? parsed.promotions : PROMO_CODES,
         };
       }
     } catch (e) {
@@ -434,6 +458,9 @@ export function StoreProvider({ children }) {
       settings: DEFAULT_SETTINGS,
       staff: INITIAL_STAFF_LIST,
       khataLedger: INITIAL_KHATA_LEDGER,
+      attendance: INITIAL_ATTENDANCE,
+      leaves: INITIAL_LEAVES,
+      promotions: PROMO_CODES,
     };
   });
 
@@ -455,7 +482,11 @@ export function StoreProvider({ children }) {
       sales: INITIAL_SALES,
       settings: DEFAULT_SETTINGS,
       staff: INITIAL_STAFF_LIST,
-      orders: INITIAL_ORDERS
+      orders: INITIAL_ORDERS,
+      purchases: INITIAL_PURCHASES,
+      attendance: INITIAL_ATTENDANCE,
+      leaves: INITIAL_LEAVES,
+      promotions: Object.values(PROMO_CODES)
     });
 
     const unsubProducts = subscribeToProducts((cloudProducts) => {
@@ -504,6 +535,34 @@ export function StoreProvider({ children }) {
       }
     });
 
+    const unsubPurchases = subscribeToPurchases((cloudPurchases) => {
+      if (cloudPurchases && cloudPurchases.length > 0) {
+        setData((prev) => ({ ...prev, purchases: cloudPurchases }));
+      }
+    });
+
+    const unsubAttendance = subscribeToAttendance((cloudAttendance) => {
+      if (cloudAttendance && cloudAttendance.length > 0) {
+        setData((prev) => ({ ...prev, attendance: cloudAttendance }));
+      }
+    });
+
+    const unsubLeaves = subscribeToLeaves((cloudLeaves) => {
+      if (cloudLeaves && cloudLeaves.length > 0) {
+        setData((prev) => ({ ...prev, leaves: cloudLeaves }));
+      }
+    });
+
+    const unsubPromotions = subscribeToPromotions((cloudPromos) => {
+      if (cloudPromos && cloudPromos.length > 0) {
+        const promoMap = {};
+        cloudPromos.forEach((p) => {
+          if (p.code) promoMap[p.code.toUpperCase()] = p;
+        });
+        setData((prev) => ({ ...prev, promotions: { ...PROMO_CODES, ...promoMap } }));
+      }
+    });
+
     return () => {
       if (unsubProducts) unsubProducts();
       if (unsubSales) unsubSales();
@@ -512,6 +571,10 @@ export function StoreProvider({ children }) {
       if (unsubKhata) unsubKhata();
       if (unsubSettings) unsubSettings();
       if (unsubStaff) unsubStaff();
+      if (unsubPurchases) unsubPurchases();
+      if (unsubAttendance) unsubAttendance();
+      if (unsubLeaves) unsubLeaves();
+      if (unsubPromotions) unsubPromotions();
     };
   }, []);
 
@@ -746,11 +809,12 @@ export function StoreProvider({ children }) {
     updateOrderStatusInDb(orderId, newStatus);
   };
 
-  // Validate Promo Code
+  // Validate Promo Code (uses synced promotions map with default fallback)
   const applyPromoCode = (code, subtotal) => {
     if (!code) return { valid: false, message: "Please enter a coupon code" };
     const upper = code.trim().toUpperCase();
-    const promo = PROMO_CODES[upper];
+    const promoCatalog = data.promotions || PROMO_CODES;
+    const promo = promoCatalog[upper] || PROMO_CODES[upper];
 
     if (!promo) {
       return { valid: false, message: "Invalid coupon code! Try SAVE50 or WELCOME10" };
@@ -789,6 +853,7 @@ export function StoreProvider({ children }) {
       status: "Received"
     };
 
+    let changedProducts = [];
     setData((prev) => {
       const updatedProducts = prev.products.map((p) => {
         const itemInPO = (poData.items || []).find(
@@ -799,11 +864,13 @@ export function StoreProvider({ children }) {
         if (itemInPO) {
           const addedQty = Number(itemInPO.qty) || 0;
           const updatedStock = (p.stock || 0) + addedQty;
-          return {
+          const updated = {
             ...p,
             stock: updatedStock,
             badge: updatedStock <= (p.lowStockThreshold || 10) ? "LOW STOCK" : (p.badge === "LOW STOCK" || p.badge === "OUT OF STOCK" ? "FRESH" : p.badge)
           };
+          changedProducts.push(updated);
+          return updated;
         }
         return p;
       });
@@ -815,7 +882,64 @@ export function StoreProvider({ children }) {
       };
     });
 
+    // Cloud Firestore Sync for PO & restocked product inventory
+    savePurchaseOrderToDb(newPO, changedProducts);
+
     return newPO;
+  };
+
+  // Staff Attendance, Leaves & Promotions Cloud Operations
+  const recordAttendance = (entry) => {
+    const record = { ...entry, id: entry.id || `EMP-${Date.now()}` };
+    setData((prev) => {
+      const existingIdx = (prev.attendance || []).findIndex((a) => a.id === record.id);
+      const next = existingIdx >= 0
+        ? prev.attendance.map((a) => (a.id === record.id ? record : a))
+        : [record, ...(prev.attendance || [])];
+      return { ...prev, attendance: next };
+    });
+    saveAttendanceToDb(record);
+    return record;
+  };
+
+  const submitLeaveRequest = (leaveReq) => {
+    const newReq = {
+      ...leaveReq,
+      id: leaveReq.id || `LV-${Date.now()}`,
+      createdAt: new Date().toISOString()
+    };
+    setData((prev) => ({
+      ...prev,
+      leaves: [newReq, ...(prev.leaves || [])]
+    }));
+    saveLeaveRequestToDb(newReq);
+    return newReq;
+  };
+
+  const updateLeaveStatus = (id, status) => {
+    const statusClass =
+      status === "Approved"
+        ? "bg-[#86f2e4] text-[#006f66]"
+        : status === "Rejected"
+        ? "bg-[#ffdad6] text-[#93000a]"
+        : "bg-[#d7dff9] text-[#5a6278]";
+    setData((prev) => ({
+      ...prev,
+      leaves: (prev.leaves || []).map((l) => (l.id === id ? { ...l, status, statusClass } : l))
+    }));
+    updateLeaveStatusInDb(id, status);
+  };
+
+  const savePromotion = (promo) => {
+    const code = String(promo.code || "").trim().toUpperCase();
+    if (!code) return null;
+    const cleanPromo = { ...promo, code };
+    setData((prev) => ({
+      ...prev,
+      promotions: { ...(prev.promotions || PROMO_CODES), [code]: cleanPromo }
+    }));
+    savePromotionToDb(cleanPromo);
+    return cleanPromo;
   };
 
   // Customer Management
@@ -1140,6 +1264,9 @@ export function StoreProvider({ children }) {
     settings: data.settings || DEFAULT_SETTINGS,
     staff: data.staff || [],
     khataLedger: data.khataLedger || [],
+    attendance: data.attendance || [],
+    leaves: data.leaves || [],
+    promotions: data.promotions || PROMO_CODES,
     addProduct,
     updateProduct,
     deleteProduct,
@@ -1157,7 +1284,11 @@ export function StoreProvider({ children }) {
     toggleStaffStatus,
     deleteStaff,
     applyPromoCode,
-    promoCodes: PROMO_CODES,
+    promoCodes: data.promotions || PROMO_CODES,
+    recordAttendance,
+    submitLeaveRequest,
+    updateLeaveStatus,
+    savePromotion,
     storeMetrics,
     exportBackupJSON,
     importBackupJSON,

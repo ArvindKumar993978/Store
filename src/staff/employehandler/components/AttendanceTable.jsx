@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { useStore } from "../../../context/StoreContext.jsx";
 /*
   Status pill colors:
     PRESENT  -> bg #026a481a text #026a48
@@ -62,7 +63,9 @@ const StatusPill = ({ status }) => {
 };
 
 const AttendanceTable = () => {
-  const [data, setData] = useState(records);
+  const store = useStore();
+  const [localData, setLocalData] = useState(records);
+  const data = store?.attendance && store.attendance.length > 0 ? store.attendance : localData;
   const [adjusting, setAdjusting] = useState(null);
   const [viewing, setViewing] = useState(null);
   const [page, setPage] = useState(1);
@@ -81,20 +84,22 @@ const AttendanceTable = () => {
   const handleSaveAdjust = (e) => {
     e.preventDefault();
     if (!adjusting) return;
-    setData((prev) =>
-      prev.map((item) =>
-        item.id === adjusting.id
-          ? {
-              ...item,
-              clockIn: editClockIn,
-              clockOut: editClockOut,
-              status: editStatus,
-              lateIn: editStatus === "LATE",
-              dimmed: editStatus === "ON LEAVE",
-            }
-          : item
-      )
-    );
+    const updatedRecord = {
+      ...adjusting,
+      clockIn: editClockIn,
+      clockOut: editClockOut,
+      status: editStatus,
+      lateIn: editStatus === "LATE",
+      dimmed: editStatus === "ON LEAVE",
+    };
+
+    if (store?.recordAttendance) {
+      store.recordAttendance(updatedRecord);
+    } else {
+      setLocalData((prev) =>
+        prev.map((item) => (item.id === adjusting.id ? updatedRecord : item))
+      );
+    }
     setAdjusting(null);
   };
 

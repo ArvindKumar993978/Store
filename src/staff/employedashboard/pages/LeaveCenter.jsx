@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import StatCard from "../components/StatCard.jsx";
+import { useStore } from "../../../context/StoreContext.jsx";
 
 const REQUESTS = [
   {
@@ -43,8 +44,10 @@ const CALENDAR_DAYS = [
 ];
 
 export default function LeaveCenter() {
+  const store = useStore();
   const [modalOpen, setModalOpen] = useState(false);
-  const [requests, setRequests] = useState(REQUESTS);
+  const [localRequests, setLocalRequests] = useState(REQUESTS);
+  const requests = store?.leaves && store.leaves.length > 0 ? store.leaves : localRequests;
   const [selectedReq, setSelectedReq] = useState(null);
   const [successToast, setSuccessToast] = useState(null);
   const [monthIndex, setMonthIndex] = useState(0);
@@ -82,7 +85,11 @@ export default function LeaveCenter() {
       reason: reason || "No notes provided.",
     };
 
-    setRequests([newReq, ...requests]);
+    if (store?.submitLeaveRequest) {
+      store.submitLeaveRequest(newReq);
+    } else {
+      setLocalRequests([newReq, ...localRequests]);
+    }
     setModalOpen(false);
     setStartDate("");
     setEndDate("");

@@ -1,4 +1,9 @@
 import React, { createContext, useContext, useState, useEffect, useMemo } from "react";
+import {
+  subscribeToNotifications,
+  saveNotificationToDb,
+  updateNotificationInDb
+} from "../services/firebaseService";
 
 const NOTIF_STORAGE_KEY = "krishna_store_notifications_v1";
 
@@ -57,6 +62,21 @@ export function NotificationProvider({ children }) {
     } catch (e) {}
   }, [notifications]);
 
+  // Real-time Cloud Firestore notifications sync
+  useEffect(() => {
+    const unsub = subscribeToNotifications((cloudNotifs) => {
+      if (cloudNotifs && cloudNotifs.length > 0) {
+        const sorted = [...cloudNotifs].sort(
+          (a, b) => new Date(b.timestamp || 0) - new Date(a.timestamp || 0)
+        );
+        setNotifications(sorted.slice(0, 50));
+      }
+    });
+    return () => {
+      if (unsub) unsub();
+    };
+  }, []);
+
   const addNotification = (notif) => {
     const item = {
       id: `notif-${Date.now()}-${Math.floor(100 + Math.random() * 900)}`,
@@ -69,6 +89,7 @@ export function NotificationProvider({ children }) {
     };
 
     setNotifications((prev) => [item, ...prev].slice(0, 50));
+    saveNotificationToDb(item);
     return item;
   };
 
@@ -76,10 +97,16 @@ export function NotificationProvider({ children }) {
     setNotifications((prev) =>
       prev.map((n) => (n.id === id ? { ...n, read: true } : n))
     );
+    updateNotificationInDb(id, { read: true });
   };
 
   const markAllAsRead = () => {
-    setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
+    setNotifications((prev) => {
+      prev.forEach((n) => {
+        if (!n.read) updateNotificationInDb(n.id, { read: true });
+      });
+      return prev.map((n) => ({ ...n, read: true }));
+    });
   };
 
   const clearAll = () => {
