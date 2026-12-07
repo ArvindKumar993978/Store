@@ -1,0 +1,112 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Helper functions for Role-Based Access Control (RBAC)
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function getUserRole() {
+      return isSignedIn() && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        ? get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role
+        : "customer";
+    }
+
+    function isAdmin() {
+      return isSignedIn() && getUserRole() == "admin";
+    }
+
+    function isStaffOrAdmin() {
+      return isSignedIn() && (getUserRole() == "admin" || getUserRole() == "staff");
+    }
+
+    // 1. Public Storefront Catalog, Promotions & Store Metadata
+    match /products/{productId} {
+      allow read: if true;
+      allow create, delete: if isAdmin();
+      allow update: if isStaffOrAdmin() || (
+        // Allow authenticated customers to decrement stock on checkout
+        isSignedIn() &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['stock', 'badge', 'badgeColor'])
+      );
+    }
+
+    match /promotions/{promoId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    match /metadata/{docId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // 2. Customer Online Orders
+    match /orders/{orderId} {
+      allow read: if isStaffOrAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
+      allow create: if isSignedIn();
+      allow update: if isStaffOrAdmin() || (
+        isSignedIn() &&
+        resource.data.userId == request.auth.uid &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt']) &&
+        request.resource.data.status == 'Cancelled'
+      );
+      allow delete: if isAdmin();
+    }
+
+    // 3. POS Sales, Purchase Orders, Customers & Digital Khata Ledger
+    match /sales/{saleId} {
+      allow read, create, update: if isStaffOrAdmin();
+      allow delete: if isAdmin();
+    }
+
+    match /purchases/{poId} {
+      allow read, write: if isAdmin();
+    }
+
+    match /customers/{customerId} {
+      allow read, create, update: if isStaffOrAdmin();
+      allow delete: if isAdmin();
+    }
+
+    match /khataLedger/{entryId} {
+      allow read, create, update: if isStaffOrAdmin();
+      allow delete: if isAdmin();
+    }
+
+    // 4. Staff Directory, Attendance & Leave Management
+    match /staff/{staffId} {
+      allow read: if isStaffOrAdmin();
+      allow write: if isAdmin();
+    }
+
+    match /attendance/{recordId} {
+      allow read, create, update: if isStaffOrAdmin();
+      allow delete: if isAdmin();
+    }
+
+    match /leaves/{leaveId} {
+      allow read, create: if isStaffOrAdmin();
+      allow update, delete: if isAdmin();
+    }
+
+    // 5. In-App Notifications
+    match /notifications/{notifId} {
+      allow read, create, update: if isSignedIn();
+      allow delete: if isAdmin();
+    }
+
+    // 6. User Profiles (linked to Firebase Auth UID)
+    match /users/{uid} {
+      allow read: if isAdmin() || (isSignedIn() && request.auth.uid == uid);
+      allow create: if isSignedIn() && request.auth.uid == uid;
+      allow update: if isAdmin() || (
+        isSignedIn() &&
+        request.auth.uid == uid &&
+        !request.resource.data.diff(resource.data).affectedKeys().hasAny(['role'])
+      );
+      allow delete: if isAdmin();
+    }
+  }
+}

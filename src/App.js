@@ -3,6 +3,7 @@ import { Routes, Route } from "react-router-dom";
 
 import Entrance from './main/entrance.jsx';
 import LoginPage from './auth/LoginPage.jsx';
+import ProtectedRoute from './auth/ProtectedRoute.jsx';
 import AdminDashboard from './admin/AdminDashboard.jsx';
 import AddNewProductPage from './admin/AddNewProductPage.jsx';
 import Sales from './admin/Sales.jsx';
@@ -41,6 +42,10 @@ import TermsPage from "./legal/TermsPage.jsx";
 import { NotificationProvider } from "./context/NotificationContext.jsx";
 import { NetworkProvider } from "./context/NetworkContext.jsx";
 
+const withRole = (roles, element) => (
+  <ProtectedRoute allowedRoles={roles}>{element}</ProtectedRoute>
+);
+
 function App() {
   return (
     <ErrorBoundary>
@@ -56,30 +61,30 @@ function App() {
             <Route path="/" element={<Entrance />} />
             <Route path="/login" element={<LoginPage />} />
 
-            {/* Admin Management & POS Routes */}
-            <Route path="/admin" element={<AdminDashboard />} />
-            <Route path="/dashboard" element={<AdminDashboard />} />
-            <Route path="/product" element={<Product />} />
-            <Route path="/add-product" element={<AddNewProductPage />} />
-            <Route path="/sales" element={<Sales />} />
-            <Route path="/billing" element={<Billing />} />
-            <Route path="/khata" element={<KhataBook />} />
-            <Route path="/customers" element={<Customer />} />
-            <Route path="/customer" element={<Customer />} />
-            <Route path="/customer-report" element={<CustomerReport />} />
-            <Route path="/customer-profile" element={<CustomerProfilePage />} />
-            <Route path="/reports" element={<Reports />} />
-            <Route path="/settings" element={<SettingsPage />} />
-            <Route path="/CreatePurchaseOrder" element={<CreatePurchaseOrder />} />
-            <Route path="/billing-details" element={<Billingdetails />} />
-            <Route path="/staff-management" element={<StaffManagement />} />
-            <Route path="/backup-data" element={<BackupData />} />
-            <Route path="/subscriptionPlans" element={<SubscriptionPlans />} />
-            <Route path="/export-progress" element={<ReportProgress isOpen={true} />} />
+            {/* Admin Management Routes (Admin Only) */}
+            <Route path="/admin" element={withRole(["admin"], <AdminDashboard />)} />
+            <Route path="/dashboard" element={withRole(["admin"], <AdminDashboard />)} />
+            <Route path="/product" element={withRole(["admin"], <Product />)} />
+            <Route path="/add-product" element={withRole(["admin"], <AddNewProductPage />)} />
+            <Route path="/sales" element={withRole(["admin"], <Sales />)} />
+            <Route path="/billing" element={withRole(["admin", "staff"], <Billing />)} />
+            <Route path="/khata" element={withRole(["admin"], <KhataBook />)} />
+            <Route path="/customers" element={withRole(["admin"], <Customer />)} />
+            <Route path="/customer" element={withRole(["admin"], <Customer />)} />
+            <Route path="/customer-report" element={withRole(["admin"], <CustomerReport />)} />
+            <Route path="/customer-profile" element={withRole(["admin"], <CustomerProfilePage />)} />
+            <Route path="/reports" element={withRole(["admin"], <Reports />)} />
+            <Route path="/settings" element={withRole(["admin"], <SettingsPage />)} />
+            <Route path="/CreatePurchaseOrder" element={withRole(["admin"], <CreatePurchaseOrder />)} />
+            <Route path="/billing-details" element={withRole(["admin"], <Billingdetails />)} />
+            <Route path="/staff-management" element={withRole(["admin"], <StaffManagement />)} />
+            <Route path="/backup-data" element={withRole(["admin"], <BackupData />)} />
+            <Route path="/subscriptionPlans" element={withRole(["admin"], <SubscriptionPlans />)} />
+            <Route path="/export-progress" element={withRole(["admin"], <ReportProgress isOpen={true} />)} />
 
-            {/* Staff / Employee Portal */}
-            <Route path="/staff" element={<Employee />} />
-            <Route path="/staff-handler" element={<EmployeeHandler />} />
+            {/* Staff / Employee Portal (Staff & Admin) */}
+            <Route path="/staff" element={withRole(["admin", "staff"], <Employee />)} />
+            <Route path="/staff-handler" element={withRole(["admin", "staff"], <EmployeeHandler />)} />
 
             {/* Customer Storefront & Shopping Routes */}
             <Route path="/storefront" element={<StorefrontPage />} />

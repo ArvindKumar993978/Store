@@ -182,4 +182,26 @@ describe("Krishna General Store - Large-Scale & Max-Scenario Test Suite", () => 
     expect(getStoredSmsLogs().length).toBe(3);
     expect(getStoredSmsLogs()[0].message).toContain("INV-888");
   });
+
+  test("9. ProtectedRoute redirects unauthenticated user from /admin to /login", async () => {
+    render(
+      <MemoryRouter initialEntries={["/admin"]}>
+        <App />
+      </MemoryRouter>
+    );
+    expect(await screen.findByText(/Sign In as Admin/i)).toBeInTheDocument();
+  });
+
+  test("10. ProtectedRoute blocks customer role from accessing /khata and redirects to login", async () => {
+    localStorage.setItem(
+      "krishna_store_auth_user_v1",
+      JSON.stringify({ uid: "cust-1", name: "Customer", role: "customer", isGuest: false })
+    );
+    render(
+      <MemoryRouter initialEntries={["/khata"]}>
+        <App />
+      </MemoryRouter>
+    );
+    expect(await screen.findByText(/Sign In as Admin/i)).toBeInTheDocument();
+  });
 });
