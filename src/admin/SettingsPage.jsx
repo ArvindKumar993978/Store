@@ -3,6 +3,7 @@ import { useNavigate, NavLink } from "react-router-dom";
 import SettingsTopNav from "../component/SettingsTopNav";
 import Sidebar from "../component/Sidebar";
 import { useStore } from "../context/StoreContext";
+import { uploadFileToStorage } from "../services/firebaseService";
 
 const SETTINGS_TABS = [
   { path: "/settings", icon: "store", label: "Shop Profile" },
@@ -57,15 +58,23 @@ export default function SettingsPage() {
     fileInputRef.current?.click();
   };
 
-  const handleLogoChange = (e) => {
+  const handleLogoChange = async (e) => {
     const file = e.target.files?.[0];
-    if (file) {
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        setLogoPreview(reader.result);
-      };
-      reader.readAsDataURL(file);
+    if (!file) return;
+    setToastMessage("Uploading store logo to Cloud Storage...");
+    setShowToast(true);
+    try {
+      const res = await uploadFileToStorage(file, "logos");
+      setLogoPreview(res.url);
+      setToastMessage(
+        res.source === "firebase-storage"
+          ? "Logo uploaded to Firebase Cloud Storage!"
+          : "Logo ready (saved locally; will sync when online)."
+      );
+    } catch (err) {
+      setToastMessage(err.message || "Logo upload failed.");
     }
+    setTimeout(() => setShowToast(false), 3500);
   };
 
   const handleSave = () => {

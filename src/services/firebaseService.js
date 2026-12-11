@@ -1,4 +1,4 @@
-import { db, auth } from "../firebase";
+import { db, auth, storage } from "../firebase";
 import {
   collection,
   doc,
@@ -19,6 +19,7 @@ import {
   signOut,
   onAuthStateChanged
 } from "firebase/auth";
+import { ref as storageRef, uploadBytes, getDownloadURL } from "firebase/storage";
 import { enqueueSyncOperation, getSyncQueue, saveSyncQueue } from "./networkService";
 
 /*
@@ -600,6 +601,46 @@ export function subscribeToFirestoreSync(callback) {
     });
   } catch (e) {
     return () => {};
+  }
+}
+
+// Helper to read a File as a Data URL (used as instant preview & offline fallback)
+export function readFileAsDataUrl(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onloadend = () => resolve(reader.result);
+    reader.onerror = (err) => reject(err);
+    reader.readAsDataURL(file);
+  });
+}
+
+// Upload an image file to Firebase Cloud Storage with validation and graceful local fallback
+export async function uploadFileToStorage(file, folder = "products") {
+  if (!file) throw new Error("No file selected.");
+  const maxBytes = 5 * 1024 * 1024; // 5 MB
+  if (file.size > maxBytes) {
+    throw new Error("Image size must be under 5 MB.");
+  }
+
+  const safeName = String(file.name || "image.png").replace(/[^a-zA-Z0-9._-]/g, "_");
+  const path = `stores/krishna/${folder}/${Date.now()}_${safeName}`;
+
+  if (typeof navigator !== "undefined" && navigator.onLine === false) {
+    const fallbackUrl = await readFileAsDataUrl(file);
+    return { url: fallbackUrl, path, source: "local-fallback" };
+  }
+
+  try {
+    const fileRef = storageRef(storage, path);
+    const snapshot = await uploadBytes(fileRef, file, {
+      contentType: file.type || "image/jpeg"
+    });
+    const url = await getDownloadURL(snapshot.ref);
+    return { url, path, source: "firebase-storage" };
+  } catch (err) {
+    console.warn("Firebase Storage upload failed, using local data URL fallback:", err);
+    const fallbackUrl = await readFileAsDataUrl(file);
+    return { url: fallbackUrl, path, source: "local-fallback" };
   }
 }
 

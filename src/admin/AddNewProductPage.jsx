@@ -3,6 +3,7 @@ import { useNavigate } from "react-router-dom";
 import Sidebar from "../component/Sidebar";
 import AddproTopNav from "../component/AddproTopNav";
 import { useStore } from "../context/StoreContext";
+import { uploadFileToStorage } from "../services/firebaseService";
 
 const CATEGORY_OPTIONS = ["Groceries", "Dairy", "Snacks", "Staples", "Beauty & Health", "Electronics", "Apparel"];
 const GST_OPTIONS = ["GST 0% (Exempt)", "GST 5%", "GST 12%", "GST 18%", "GST 28%"];
@@ -24,20 +25,26 @@ export default function AddNewProductPage() {
   const [lowStockThreshold, setLowStockThreshold] = useState("10");
   const [active, setActive] = useState(true);
   const [imagePreview, setImagePreview] = useState(null);
+  const [imageUploading, setImageUploading] = useState(false);
+  const [imageSource, setImageSource] = useState(null);
   const [savedSuccess, setSavedSuccess] = useState(false);
 
   const handleUploadClick = () => {
     fileInputRef.current?.click();
   };
 
-  const handleFileChange = (e) => {
+  const handleFileChange = async (e) => {
     const file = e.target.files?.[0];
-    if (file) {
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        setImagePreview(reader.result);
-      };
-      reader.readAsDataURL(file);
+    if (!file) return;
+    setImageUploading(true);
+    try {
+      const result = await uploadFileToStorage(file, "products");
+      setImagePreview(result.url);
+      setImageSource(result.source);
+    } catch (err) {
+      alert(err.message || "Could not upload image.");
+    } finally {
+      setImageUploading(false);
     }
   };
 
@@ -280,6 +287,13 @@ export default function AddNewProductPage() {
               <section className="bg-white p-6 rounded-lg custom-shadow space-y-4">
                 <div className="flex items-center justify-between border-b border-[#bfc7d2] pb-4">
                   <h3 className="text-[20px] font-semibold">Media</h3>
+                  {imageUploading ? (
+                    <span className="text-[11px] font-bold text-[#006194] animate-pulse">Uploading...</span>
+                  ) : imageSource === "firebase-storage" ? (
+                    <span className="text-[11px] font-bold text-emerald-700 bg-emerald-50 px-2 py-0.5 rounded-full">Cloud Stored</span>
+                  ) : imageSource === "local-fallback" ? (
+                    <span className="text-[11px] font-bold text-amber-700 bg-amber-50 px-2 py-0.5 rounded-full">Local Cache</span>
+                  ) : null}
                 </div>
                 <div className="space-y-4">
                   <div

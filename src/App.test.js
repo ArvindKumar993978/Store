@@ -11,7 +11,7 @@ import {
   getBrowserConnectionInfo,
   getLocalStorageUsageKB
 } from "./services/networkService";
-import { sanitizeForFirestore } from "./services/firebaseService";
+import { sanitizeForFirestore, uploadFileToStorage } from "./services/firebaseService";
 import {
   sendOrderConfirmationSMS,
   sendPaymentReceiptSMS,
@@ -203,5 +203,20 @@ describe("Krishna General Store - Large-Scale & Max-Scenario Test Suite", () => 
       </MemoryRouter>
     );
     expect(await screen.findByText(/Sign In as Admin/i)).toBeInTheDocument();
+  });
+
+  test("11. uploadFileToStorage enforces 5MB limit and handles offline fallback", async () => {
+    const oversizedFile = new File(["x"], "huge.png", { type: "image/png" });
+    Object.defineProperty(oversizedFile, "size", { value: 6 * 1024 * 1024 });
+    await expect(uploadFileToStorage(oversizedFile, "products")).rejects.toThrow(/under 5 MB/i);
+
+    const originalOnline = navigator.onLine;
+    Object.defineProperty(navigator, "onLine", { value: false, configurable: true });
+    const smallFile = new File(["hello"], "apple.png", { type: "image/png" });
+    const res = await uploadFileToStorage(smallFile, "products");
+    expect(res.source).toBe("local-fallback");
+    expect(res.path).toContain("stores/krishna/products/");
+    expect(res.url).toContain("data:image/png");
+    Object.defineProperty(navigator, "onLine", { value: originalOnline, configurable: true });
   });
 });

@@ -6,6 +6,7 @@ import {
   persistentMultipleTabManager
 } from "firebase/firestore";
 import { getAuth } from "firebase/auth";
+import { getStorage } from "firebase/storage";
 
 // Firebase configuration (supports environment variable overrides for multi-environment scaling)
 const firebaseConfig = {
@@ -38,8 +39,9 @@ try {
   db = getFirestore(app);
 }
 
-// Initialize Firebase Authentication
+// Initialize Firebase Authentication & Cloud Storage
 const auth = getAuth(app);
+const storage = getStorage(app);
 
-export { app, db, auth };
+export { app, db, auth, storage };
 export default db;

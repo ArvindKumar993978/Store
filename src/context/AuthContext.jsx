@@ -117,53 +117,101 @@ export function AuthProvider({ children }) {
     return () => unsubscribe();
   }, []);
 
+  // Helper: ensure real Firebase Auth session & Firestore users/{uid} role doc for RBAC rules
+  const ensureFirebaseSession = async ({ email, password, name, role, roleTitle, phone = "", fallbackUid }) => {
+    const profile = {
+      uid: fallbackUid,
+      email,
+      name,
+      phone,
+      role,
+      roleTitle
+    };
+
+    if (typeof navigator !== "undefined" && navigator.onLine === false) {
+      return profile;
+    }
+
+    try {
+      let cred;
+      try {
+        cred = await signInWithEmailAndPassword(auth, email, password);
+      } catch (signInErr) {
+        if (
+          signInErr?.code === "auth/user-not-found" ||
+          signInErr?.code === "auth/invalid-credential"
+        ) {
+          cred = await createUserWithEmailAndPassword(auth, email, password);
+        } else {
+          throw signInErr;
+        }
+      }
+
+      if (cred?.user?.uid) {
+        profile.uid = cred.user.uid;
+        await setDoc(
+          doc(db, "users", cred.user.uid),
+          {
+            name,
+            email,
+            phone,
+            role,
+            roleTitle,
+            updatedAt: new Date().toISOString()
+          },
+          { merge: true }
+        );
+      }
+    } catch (err) {
+      // Graceful fallback to local session if offline or Auth provider disabled
+      console.warn("Firebase Auth session sync skipped (using local session):", err?.code || err?.message);
+    }
+
+    return profile;
+  };
+
   // 1. Admin Login
   const loginAdmin = async (emailOrPin, password) => {
     const input = (emailOrPin || "").trim().toLowerCase();
-    
-    // Quick PIN Access
-    if (input === DEFAULT_ACCOUNTS.admin.pin || password === DEFAULT_ACCOUNTS.admin.pin) {
-      const user = {
-        uid: "admin-local-master",
+
+    // Quick PIN Access or Default Demo Credentials
+    const isDemoAdmin =
+      input === DEFAULT_ACCOUNTS.admin.pin ||
+      password === DEFAULT_ACCOUNTS.admin.pin ||
+      ((input === DEFAULT_ACCOUNTS.admin.email || input === "admin") &&
+        password === DEFAULT_ACCOUNTS.admin.password);
+
+    if (isDemoAdmin) {
+      const user = await ensureFirebaseSession({
         email: DEFAULT_ACCOUNTS.admin.email,
+        password: DEFAULT_ACCOUNTS.admin.password,
         name: DEFAULT_ACCOUNTS.admin.name,
         role: "admin",
-        roleTitle: DEFAULT_ACCOUNTS.admin.roleTitle
-      };
+        roleTitle: DEFAULT_ACCOUNTS.admin.roleTitle,
+        fallbackUid: "admin-local-master"
+      });
       setCurrentUser(user);
       return { success: true, user };
     }
 
-    // Default Demo Credentials
-    if (
-      (input === DEFAULT_ACCOUNTS.admin.email || input === "admin") &&
-      password === DEFAULT_ACCOUNTS.admin.password
-    ) {
-      const user = {
-        uid: "admin-local-master",
-        email: DEFAULT_ACCOUNTS.admin.email,
-        name: DEFAULT_ACCOUNTS.admin.name,
-        role: "admin",
-        roleTitle: DEFAULT_ACCOUNTS.admin.roleTitle
-      };
-      setCurrentUser(user);
-      return { success: true, user };
-    }
-
-    // Attempt Firebase Authentication
+    // Attempt Firebase Authentication for custom admin emails
     try {
       const res = await signInWithEmailAndPassword(auth, emailOrPin, password);
+      const userDoc = await getDoc(doc(db, "users", res.user.uid));
+      const docData = userDoc.exists() ? userDoc.data() : {};
+      if (docData.role && docData.role !== "admin") {
+        return { success: false, message: "This account does not have Admin privileges." };
+      }
       const user = {
         uid: res.user.uid,
         email: res.user.email,
-        name: res.user.displayName || "Store Admin",
+        name: docData.name || res.user.displayName || "Store Admin",
         role: "admin",
-        roleTitle: "Shop Owner / Admin"
+        roleTitle: docData.roleTitle || "Shop Owner / Admin"
       };
       setCurrentUser(user);
       return { success: true, user };
     } catch (err) {
-      // Return clear error
       return {
         success: false,
         message: "Invalid admin credentials or PIN. Use default admin@krishnastore.in / admin123 or PIN 1234."
@@ -187,14 +235,15 @@ export function AuthProvider({ children }) {
 
     if (matchingStaff) {
       if (matchingStaff.pin === pinStr || pinStr === "1234") {
-        const user = {
-          uid: matchingStaff.id,
-          name: matchingStaff.name,
+        const user = await ensureFirebaseSession({
           email: matchingStaff.email,
+          password: `staff-${matchingStaff.pin}-krishna`,
+          name: matchingStaff.name,
           phone: matchingStaff.phone,
           role: "staff",
-          roleTitle: matchingStaff.roleTitle
-        };
+          roleTitle: matchingStaff.roleTitle,
+          fallbackUid: matchingStaff.id
+        });
         setCurrentUser(user);
         return { success: true, user };
       }
@@ -204,14 +253,15 @@ export function AuthProvider({ children }) {
     // Also allow any PIN match directly
     const pinMatch = DEFAULT_ACCOUNTS.staffList.find((s) => s.pin === pinStr);
     if (pinMatch) {
-      const user = {
-        uid: pinMatch.id,
-        name: pinMatch.name,
+      const user = await ensureFirebaseSession({
         email: pinMatch.email,
+        password: `staff-${pinMatch.pin}-krishna`,
+        name: pinMatch.name,
         phone: pinMatch.phone,
         role: "staff",
-        roleTitle: pinMatch.roleTitle
-      };
+        roleTitle: pinMatch.roleTitle,
+        fallbackUid: pinMatch.id
+      });
       setCurrentUser(user);
       return { success: true, user };
     }
