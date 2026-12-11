@@ -7,6 +7,7 @@
     "rules": "storage.rules"
   },
   "hosting": {
+    "site": "store-for-all-c42fa",
     "public": "build",
     "ignore": [
       "firebase.json",

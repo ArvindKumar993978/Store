@@ -604,11 +604,63 @@ export function subscribeToFirestoreSync(callback) {
   }
 }
 
-// Helper to read a File as a Data URL (used as instant preview & offline fallback)
+// Helper to read & compress an image File as a compact Data URL (fits safely inside Firestore docs)
 export function readFileAsDataUrl(file) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
-    reader.onloadend = () => resolve(reader.result);
+    reader.onloadend = () => {
+      const rawDataUrl = reader.result;
+      if (
+        typeof document === "undefined" ||
+        typeof Image === "undefined" ||
+        (typeof navigator !== "undefined" && /jsdom/i.test(navigator.userAgent || ""))
+      ) {
+        resolve(rawDataUrl);
+        return;
+      }
+      let settled = false;
+      const done = (val) => {
+        if (!settled) {
+          settled = true;
+          resolve(val);
+        }
+      };
+      const timer = setTimeout(() => done(rawDataUrl), 400);
+      const img = new Image();
+      img.onload = () => {
+        clearTimeout(timer);
+        try {
+          const maxDim = 600;
+          let { width, height } = img;
+          if (width > maxDim || height > maxDim) {
+            if (width > height) {
+              height = Math.round((height * maxDim) / width);
+              width = maxDim;
+            } else {
+              width = Math.round((width * maxDim) / height);
+              height = maxDim;
+            }
+          }
+          const canvas = document.createElement("canvas");
+          canvas.width = width;
+          canvas.height = height;
+          const ctx = canvas.getContext("2d");
+          if (!ctx) {
+            done(rawDataUrl);
+            return;
+          }
+          ctx.drawImage(img, 0, 0, width, height);
+          done(canvas.toDataURL("image/jpeg", 0.78));
+        } catch (e) {
+          done(rawDataUrl);
+        }
+      };
+      img.onerror = () => {
+        clearTimeout(timer);
+        done(rawDataUrl);
+      };
+      img.src = rawDataUrl;
+    };
     reader.onerror = (err) => reject(err);
     reader.readAsDataURL(file);
   });
