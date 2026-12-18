@@ -113,39 +113,39 @@ export default function StorefrontPage() {
 
       <main className="pt-20">
         {/* Hero Banner */}
-        <section className="relative h-[440px] w-full overflow-hidden">
-          <div className="absolute inset-0 bg-gradient-to-r from-[#006194]/90 to-transparent z-10" />
+        <section className="relative min-h-[380px] sm:h-[440px] w-full overflow-hidden py-6 sm:py-0 flex items-center">
+          <div className="absolute inset-0 bg-gradient-to-r from-[#006194]/90 via-[#006194]/70 to-transparent z-10" />
           <img
             className="absolute inset-0 w-full h-full object-cover"
             alt="Fresh grocery display"
             src="https://lh3.googleusercontent.com/aida-public/AB6AXuBK_WHGMEf0rExad0RE3zwofpTiooLW8SJ52gpx7O5r5swGfCtbEWUljC60rQlZ1p5bDSzJZsTZuQ9sKFl-N7USb45Y_fPiH4F79xB49wk-QO_zrbXNmLB7Dbjk7XQzfarorcVMox70ZO6f7LEOM-SItIHvF9Y_YrUzQrMrXHutnXx9mhBcMwXbY1eVwCpahpNprh7d0Un3TjBvk64yMtPC2yihYhMrENQRrXzSXl36hX5r707muxDgbFE3GjaAutvOP_F2476-yTU-"
           />
-          <div className="relative z-20 max-w-[1280px] mx-auto h-full px-8 flex flex-col justify-center items-start">
-            <div className="max-w-2xl bg-white/10 backdrop-blur-md p-8 rounded-xl border border-white/20">
-              <span className="inline-block bg-[#00855b] text-white px-3 py-1 rounded-full text-xs font-semibold mb-4">
+          <div className="relative z-20 max-w-[1280px] w-full mx-auto px-4 sm:px-8 flex flex-col justify-center items-start">
+            <div className="w-full max-w-2xl bg-white/10 backdrop-blur-md p-5 sm:p-8 rounded-xl border border-white/20">
+              <span className="inline-block bg-[#00855b] text-white px-3 py-1 rounded-full text-[11px] sm:text-xs font-semibold mb-3 sm:mb-4">
                 FRESH ARRIVALS
               </span>
-              <h2 className="text-white text-[32px] font-bold mb-4 leading-tight">
+              <h2 className="text-white text-2xl sm:text-[32px] font-bold mb-3 sm:mb-4 leading-tight">
                 Farm Fresh Goodness
                 <br />
                 Delivered to Your Doorstep.
               </h2>
-              <p className="text-white/90 text-base mb-6">
+              <p className="text-white/90 text-sm sm:text-base mb-5 sm:mb-6">
                 Experience the finest quality dairy, staples, and organic produce sourced directly from the best farms in India.
               </p>
-              <div className="flex gap-4">
+              <div className="flex flex-wrap gap-3 sm:gap-4">
                 <button 
                   onClick={() => navigate("/shopnow")}
-                  className="bg-[#006194] text-white px-6 py-3 rounded-lg font-bold hover:bg-[#007bb9] transition-all active:scale-95 shadow-md flex items-center gap-2"
+                  className="bg-[#006194] text-white px-5 sm:px-6 py-2.5 sm:py-3 rounded-lg text-sm sm:text-base font-bold hover:bg-[#007bb9] transition-all active:scale-95 shadow-md flex items-center gap-2 cursor-pointer"
                 >
-                  <span className="material-symbols-outlined text-[20px]">storefront</span>
+                  <span className="material-symbols-outlined text-[18px] sm:text-[20px]">storefront</span>
                   Shop Now
                 </button>
                 <button 
                   onClick={() => navigate("/offers")}
-                  className="bg-white/20 text-white border border-white/40 px-6 py-3 rounded-lg font-bold backdrop-blur-sm hover:bg-white/30 transition-all flex items-center gap-2"
+                  className="bg-white/20 text-white border border-white/40 px-5 sm:px-6 py-2.5 sm:py-3 rounded-lg text-sm sm:text-base font-bold backdrop-blur-sm hover:bg-white/30 transition-all flex items-center gap-2 cursor-pointer"
                 >
-                  <span className="material-symbols-outlined text-[20px]">local_offer</span>
+                  <span className="material-symbols-outlined text-[18px] sm:text-[20px]">local_offer</span>
                   View Offers
                 </button>
               </div>
@@ -153,7 +153,7 @@ export default function StorefrontPage() {
           </div>
         </section>
 
-        <div className="max-w-[1280px] mx-auto px-8 py-8 flex flex-col md:flex-row gap-6">
+        <div className="max-w-[1280px] mx-auto px-4 sm:px-8 py-6 sm:py-8 flex flex-col md:flex-row gap-6">
           {/* Sidebar filters */}
           <aside className="w-full md:w-64 flex-shrink-0">
             <div className="bg-white rounded-xl p-5 shadow-sm sticky top-24 border border-[#bfc7d2]/30 space-y-6">

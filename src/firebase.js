@@ -7,6 +7,7 @@ import {
 } from "firebase/firestore";
 import { getAuth } from "firebase/auth";
 import { getStorage } from "firebase/storage";
+import { getAnalytics, isSupported as isAnalyticsSupported, logEvent } from "firebase/analytics";
 
 // Firebase configuration (supports environment variable overrides for multi-environment scaling)
 const firebaseConfig = {
@@ -43,5 +44,42 @@ try {
 const auth = getAuth(app);
 const storage = getStorage(app);
 
-export { app, db, auth, storage };
+// Initialize Firebase Analytics safely (skips SSR / jsdom / unsupported browsers)
+let analytics = null;
+if (typeof window !== "undefined" && !/jsdom/i.test(navigator?.userAgent || "")) {
+  isAnalyticsSupported()
+    .then((supported) => {
+      if (supported) {
+        analytics = getAnalytics(app);
+      }
+    })
+    .catch(() => {});
+}
+
+// Unified SPA page_view tracker for Google Analytics (gtag.js) + Firebase Analytics
+export function trackPageView(pagePath, pageTitle) {
+  if (typeof window === "undefined") return;
+  const path = pagePath || window.location.pathname;
+  const title = pageTitle || document?.title || "Krishna General Store";
+
+  try {
+    if (typeof window.gtag === "function") {
+      window.gtag("event", "page_view", {
+        page_path: path,
+        page_title: title,
+        page_location: window.location.href
+      });
+    }
+    if (analytics) {
+      logEvent(analytics, "page_view", {
+        page_path: path,
+        page_title: title
+      });
+    }
+  } catch (err) {
+    // Analytics should never interrupt app flow
+  }
+}
+
+export { app, db, auth, storage, analytics };
 export default db;

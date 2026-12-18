@@ -219,4 +219,20 @@ describe("Krishna General Store - Large-Scale & Max-Scenario Test Suite", () => 
     expect(res.url).toContain("data:image/png");
     Object.defineProperty(navigator, "onLine", { value: originalOnline, configurable: true });
   });
+
+  test("12. AnalyticsTracker fires gtag page_view on route render", () => {
+    const gtagMock = jest.fn();
+    window.gtag = gtagMock;
+    render(
+      <MemoryRouter initialEntries={["/storefront"]}>
+        <App />
+      </MemoryRouter>
+    );
+    expect(gtagMock).toHaveBeenCalledWith(
+      "event",
+      "page_view",
+      expect.objectContaining({ page_path: "/storefront" })
+    );
+    delete window.gtag;
+  });
 });

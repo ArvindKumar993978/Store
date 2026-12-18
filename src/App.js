@@ -1,5 +1,6 @@
-import React from "react";
-import { Routes, Route } from "react-router-dom";
+import React, { useEffect } from "react";
+import { Routes, Route, useLocation } from "react-router-dom";
+import { trackPageView } from "./firebase";
 
 import Entrance from './main/entrance.jsx';
 import LoginPage from './auth/LoginPage.jsx';
@@ -46,6 +47,14 @@ const withRole = (roles, element) => (
   <ProtectedRoute allowedRoles={roles}>{element}</ProtectedRoute>
 );
 
+function AnalyticsTracker() {
+  const location = useLocation();
+  useEffect(() => {
+    trackPageView(`${location.pathname}${location.search}`, document.title);
+  }, [location.pathname, location.search]);
+  return null;
+}
+
 function App() {
   return (
     <ErrorBoundary>
@@ -54,6 +63,7 @@ function App() {
           <NotificationProvider>
             <StoreProvider>
               <CartProvider>
+                <AnalyticsTracker />
                 <NetworkStatusBar />
                 <SmsNotificationBanner />
                 <Routes>
